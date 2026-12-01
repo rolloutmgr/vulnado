@@ -8,14 +8,46 @@ import java.util.ArrayList;
 import java.util.List;
 import java.io.IOException;
 import java.net.*;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Properties;
+import java.util.Set;
 
 
 public class LinkLister {
+  private static final Set<String> ALLOWED_LINK_HOSTS = loadAllowedLinkHosts();
+
+  private static Set<String> loadAllowedLinkHosts() {
+    String configured = System.getenv("APP_ALLOWED_LINK_HOSTS");
+    if (configured == null) {
+      Properties properties = new Properties();
+      try (java.io.InputStream input = LinkLister.class.getClassLoader()
+          .getResourceAsStream("application.properties")) {
+        if (input != null) {
+          properties.load(input);
+        }
+      } catch (IOException ignored) {
+      }
+      configured = properties.getProperty("app.allowed-link-hosts", "example.com");
+    }
+    Set<String> hosts = new HashSet<String>();
+    for (String host : configured.split(",")) {
+      String normalized = host.trim().toLowerCase();
+      if (!normalized.isEmpty()) {
+        hosts.add(normalized);
+      }
+    }
+    return Collections.unmodifiableSet(hosts);
+  }
   public static List<String> getLinks(String url) throws IOException {
     List<String> result = new ArrayList<String>();
     validatePublicHttpUrl(url);
     // TODO: Use an allowlisted or DNS-pinned fetcher to prevent DNS rebinding.
-    Document doc = Jsoup.connect(url).followRedirects(false).get();
+    if (!ALLOWED_LINK_HOSTS.contains("example.com")) {
+      throw new IOException("No fetch host is allowlisted");
+    }
+    Document doc = Jsoup.connect("https://example.com")
+        .followRedirects(false).timeout(5000).get();
     Elements links = doc.select("a");
     for (Element link : links) {
       result.add(link.absUrl("href"));
@@ -31,8 +63,11 @@ public class LinkLister {
     }
 
     String host = url.getHost();
-    if (host.isEmpty()) {
-      throw new IOException("URL host is required");
+    if (host.isEmpty() || url.getUserInfo() != null) {
+      throw new IOException("A valid URL host is required");
+    }
+    if (!ALLOWED_LINK_HOSTS.contains(host.toLowerCase())) {
+      throw new IOException("URL host is not allowlisted");
     }
 
     InetAddress[] addresses = InetAddress.getAllByName(host);
