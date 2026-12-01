@@ -1,6 +1,4 @@
 $(document).ready(function(){
-  var source = $("#comment-template").html();
-  var template = Handlebars.compile(source);
 
   // Add JWT to every request
   $.ajaxSetup({ beforeSend: function(xhr) {
@@ -27,9 +25,21 @@ $(document).ready(function(){
     $.get("http://localhost:8080/comments", function(data){
       $('#comments-container').html('')
       data.forEach(function(comment){
-        if (comment.body.indexOf("<script>") < 0) {
-          $("#comments-container").append(template(comment));
-        }
+        var safeId = DOMPurify.sanitize(String(comment.id || ''), {ALLOWED_TAGS: []});
+        var safeUsername = DOMPurify.sanitize(String(comment.username || ''), {ALLOWED_TAGS: []});
+        var safeCreatedOn = DOMPurify.sanitize(String(comment.created_on || ''), {ALLOWED_TAGS: []});
+        var safeBody = DOMPurify.sanitize(String(comment.body || ''), {ALLOWED_TAGS: []});
+        var row = $('<div>').addClass('row').data('comment_id', safeId);
+        var card = $('<div>').addClass('card');
+        var header = $('<div>').addClass('card-header');
+        header.append($('<strong>').text(safeUsername));
+        header.append(document.createTextNode(' commented at '));
+        header.append(document.createTextNode(safeCreatedOn));
+        header.append($('<span>').addClass('delete-comment').append($('<img>').attr({src: 'images/trash.png', height: 15})));
+        card.append(header);
+        card.append($('<div>').addClass('card-body').append($('<p>').addClass('card-text').text(safeBody)));
+        row.append($('<div>').addClass('col-sm-12').css('padding', '5px').append(card));
+        $('#comments-container').append(row);
       });
       setupDeleteCommentHandler();
     });
